@@ -1,5 +1,5 @@
 // Adapter for any OpenAI-compatible Chat Completions API:
-// Groq (free tier), OpenAI, OpenRouter, Mistral, Ollama (local)... — Lecture 10, slide 31.
+// Groq (free tier), OpenAI, OpenRouter, Mistral, Ollama (local), Gemini... — Lecture 10, slide 31.
 // Change LLM_BASE_URL + LLM_API_KEY + AI_MODEL and the same agent runs on another model.
 const { postJson } = require('./http');
 
@@ -11,7 +11,11 @@ function toWire(system, messages) {
       out.push({
         role: 'assistant',
         content: m.content || (m.toolCalls?.length ? null : ''),
-        ...(m.toolCalls?.length ? { tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args ?? {}) } })) } : {}),
+        ...(m.toolCalls?.length ? { tool_calls: m.toolCalls.map((c) => ({
+          id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args ?? {}) },
+          // Gemini 3 returns a "thought signature" with each tool call and requires it back unchanged.
+          ...(c.extra ? { extra_content: c.extra } : {}),
+        })) } : {}),
       });
     } else if (m.role === 'tool') out.push({ role: 'tool', tool_call_id: m.toolCallId, content: m.content });
   }
@@ -37,7 +41,7 @@ module.exports = function openaiProvider({ baseUrl, apiKey, model, timeoutMs, te
         let args = null;
         let parseError = null;
         try { args = c.function.arguments ? JSON.parse(c.function.arguments) : {}; } catch (e) { parseError = e.message; }
-        return { id: c.id, name: c.function?.name, args, parseError };
+        return { id: c.id, name: c.function?.name, args, parseError, extra: c.extra_content };
       });
       return {
         text: msg.content || '',
