@@ -7,27 +7,28 @@
 
   const slotsBox = h('div', { class: 'stack' });
   const form = h('form', { class: 'card', hidden: true });
+  const placeholder = h('div', { class: 'empty' }, h('b', {}, 'Choose a court time'), 'Then name the game and set the player limits.');
   let chosen = null;
   const day = h('input', { type: 'date', id: 'day', value: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' }).format(new Date()) });
 
   async function loadSlots() {
     try {
       const data = await api(`/api/slots?date=${day.value}&days=1&free=true`);
-      slotsBox.replaceChildren(...(data.count ? data.slots.map((s) => h('button', {
-        type: 'button', class: 'secondary', style: { justifyContent: 'space-between', width: '100%' },
-        onclick: () => pick(s),
-      }, h('span', {}, `${new Date(s.starts_at).toLocaleTimeString('en-US', { timeZone: 'America/Toronto', hour: 'numeric', minute: '2-digit' })} – ${new Date(s.ends_at).toLocaleTimeString('en-US', { timeZone: 'America/Toronto', hour: 'numeric', minute: '2-digit' })}`),
-      h('span', { class: 'muted small' }, `${s.facility_name} · ${s.sports.join(', ')} · up to ${s.capacity}`))) : [h('div', { class: 'empty' }, 'No free slots on this day.')]));
+      slotsBox.replaceChildren(...(data.count ? [h('div', { class: 'slot-list' }, data.slots.map((s) => h('button', {
+        type: 'button', class: 'slot', 'aria-pressed': String(chosen?.id === s.id),
+        onclick: (e) => { slotsBox.querySelectorAll('.slot').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); pick(s); },
+      }, `${fmtTime(s.starts_at)} to ${fmtTime(s.ends_at)}`, h('span', {}, `${s.facility_name}, up to ${s.capacity}`))))] : [h('div', { class: 'empty' }, h('b', {}, 'No free courts that day'), 'Pick another day, or ask an admin to add slots.')]));
     } catch (e) { showError(slotsBox, e); }
   }
 
   function pick(s) {
     chosen = s;
     form.hidden = false;
-    const sport = h('select', { id: 'sport', required: true }, s.sports.map((x) => h('option', { value: x }, cap(x))));
+    placeholder.hidden = true;
+    const sport = h('select', { id: 'sport', required: true }, s.sports.map((x) => h('option', { value: x }, SPORTS[x].name)));
     const title = h('input', { id: 'title', required: true, minlength: 3, maxlength: 80, placeholder: 'e.g. Thursday Night Volleyball' });
     const desc = h('textarea', { id: 'desc', rows: 2, maxlength: 500, placeholder: 'Anything players should know' });
-    const skill = h('select', { id: 'skill' }, ['all', 'beginner', 'intermediate', 'advanced'].map((x) => h('option', { value: x }, cap(x))));
+    const skill = h('select', { id: 'skill' }, Object.entries(LEVELS).map(([x, l]) => h('option', { value: x }, l)));
     const min = h('input', { id: 'min', type: 'number', min: 2, max: s.capacity, value: 6, required: true });
     const max = h('input', { id: 'max', type: 'number', min: 2, max: s.capacity, value: Math.min(12, s.capacity), required: true });
     const dl = h('select', { id: 'dl' }, [[60, '1 hour before'], [120, '2 hours before'], [240, '4 hours before'], [1440, '1 day before']].map(([v, l]) => h('option', { value: v, selected: v === 120 }, l)));
@@ -59,10 +60,9 @@
   }
 
   day.addEventListener('change', loadSlots);
-  app.append(h('h1', {}, 'Create a game'),
-    h('p', { class: 'muted' }, 'Pick a free court time. The server holds the slot for your game, so nobody else can book it.'),
+  app.append(h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Organize a game'), h('p', {}, 'Pick a free court time. The court is held for your game, so nobody else can book it.'))),
     h('div', { class: 'split' },
       h('div', { class: 'card stack' }, h('div', { class: 'field' }, h('label', { for: 'day' }, 'Day'), day), slotsBox),
-      form));
+      h('div', {}, placeholder, form)));
   loadSlots();
 })();

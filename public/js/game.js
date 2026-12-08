@@ -1,11 +1,10 @@
-// Game detail page: join / withdraw, waitlist position, organizer controls,
-// lifecycle history. Updates live over SSE when anyone else joins or leaves.
+// Game page: what, when, where on the left; a join panel that stays in view on the right.
 'use strict';
 (async () => {
   const me = await renderHeader('games');
   const app = document.getElementById('app');
   const id = Number(qs('id'));
-  if (!id) { app.append(h('div', { class: 'empty' }, 'No game selected.')); return; }
+  if (!id) { app.append(h('div', { class: 'empty' }, h('b', {}, 'No game selected'), h('a', { href: '/' }, 'Back to games'))); return; }
 
   async function act(path, okMsg, confirmText) {
     if (confirmText && !window.confirm(confirmText)) return;
@@ -16,56 +15,64 @@
     } catch (e) { toast(e.message, 'error'); }
   }
 
-  function actions(g) {
-    if (!me) return h('a', { class: 'btn', href: `/login?next=/game?id=${id}` }, 'Log in to join');
-    const out = [];
-    if (['OPEN', 'CONFIRMED'].includes(g.status) && g.starts_at > Date.now()) {
-      if (g.my_status) out.push(h('button', { class: 'secondary', onclick: () => act('withdraw', (r) => `You left the ${r.withdrawn_from === 'WAITLISTED' ? 'waitlist' : 'game'}.${r.promoted_user ? ` ${r.promoted_user} was promoted from the waitlist.` : ''}`, 'Withdraw from this game?') }, g.my_status === 'WAITLISTED' ? 'Leave waitlist' : 'Withdraw'));
-      else if (!me.verified) out.push(h('span', { class: 'muted' }, 'Your account must be verified by an admin before you can join.'));
-      else out.push(h('button', { onclick: () => act('join', (r) => r.status === 'WAITLISTED' ? `The game is full — you are #${r.waitlist_position} on the waitlist.` : r.game_confirmed ? 'You\'re in, and that confirmed the game! 🎉' : 'You\'re in!') }, g.spots_left ? 'Join game' : 'Join waitlist'));
+  function joinPanel(g) {
+    const actions = [];
+    const upcoming = ['OPEN', 'CONFIRMED'].includes(g.status) && g.starts_at > Date.now();
+    let status;
+    if (g.my_status === 'REGISTERED') status = h('div', { class: 'callout ok' }, 'You’re playing in this game.');
+    else if (g.my_status === 'WAITLISTED') status = h('div', { class: 'callout warn' }, `You’re #${g.my_waitlist_position} on the waitlist. You move up automatically if someone leaves.`);
+    else if (g.status === 'CANCELLED') status = h('div', { class: 'callout bad' }, `Cancelled: ${g.cancel_reason || 'no reason given'}.`);
+    else if (g.status === 'OPEN') status = h('div', { class: 'callout' }, g.needed_to_confirm ? `Needs ${plural(g.needed_to_confirm, 'more player')} by ${g.deadline_local}, or it’s cancelled and the court is freed.` : 'Minimum reached.');
+    else if (g.status === 'CONFIRMED') status = h('div', { class: 'callout ok' }, 'Confirmed. This game is happening.');
+
+    if (!me) actions.push(h('a', { class: 'btn', href: `/login?next=${encodeURIComponent(`/game?id=${id}`)}` }, 'Log in to join'));
+    else if (upcoming) {
+      if (g.my_status) actions.push(h('button', { class: 'secondary', onclick: () => act('withdraw', (r) => `You left the ${r.withdrawn_from === 'WAITLISTED' ? 'waitlist' : 'game'}.${r.promoted_user ? ` ${r.promoted_user} moved up from the waitlist.` : ''}`, 'Leave this game?') }, g.my_status === 'WAITLISTED' ? 'Leave waitlist' : 'Leave game'));
+      else if (!me.verified) actions.push(h('div', { class: 'callout warn' }, 'An admin needs to verify your student account before you can join.'));
+      else actions.push(h('button', { onclick: () => act('join', (r) => (r.status === 'WAITLISTED' ? `You’re #${r.waitlist_position} on the waitlist.` : r.game_confirmed ? 'You’re in, and that confirmed the game.' : 'You’re in.')) }, g.spots_left ? 'Join game' : 'Join waitlist'));
     }
     if (g.can_manage) {
-      if (g.status === 'DRAFT') out.push(h('button', { class: 'secondary', onclick: () => act('publish', 'Published.') }, 'Publish'));
-      if (['DRAFT', 'OPEN', 'CONFIRMED'].includes(g.status)) out.push(h('button', { class: 'danger', onclick: () => act('cancel', 'Game cancelled.', 'Cancel this game for everyone?') }, 'Cancel game'));
+      if (g.status === 'DRAFT') actions.push(h('button', { class: 'secondary', onclick: () => act('publish', 'Published.') }, 'Publish'));
+      if (['DRAFT', 'OPEN', 'CONFIRMED'].includes(g.status)) actions.push(h('button', { class: 'danger', onclick: () => act('cancel', 'Game cancelled.', 'Cancel this game for everyone?') }, 'Cancel game'));
     }
-    return out;
+    return h('aside', { class: 'card join-panel' },
+      h('div', { class: 'row', style: { justifyContent: 'space-between', marginBottom: '14px' } }, h('span', { class: `pill ${g.status}` }, statusLabel[g.status]), h('span', { class: 'small muted' }, `Game #${g.id}`)),
+      h('div', { class: 'big' }, g.registered, h('span', {}, ` of ${g.max_players} players`)),
+      h('div', { style: { margin: '14px 0' } }, meter(g)),
+      status,
+      h('div', { class: 'actions' }, actions));
   }
 
   async function load() {
     let g;
     try { g = (await api(`/api/games/${id}`)).game; } catch (e) { showError(app, e); return; }
     document.title = `${g.title} · CampusPlay`;
-    const myLine = g.my_status
-      ? h('p', {}, h('span', { class: `pill ${g.my_status}` }, g.my_status === 'WAITLISTED' ? `Waitlist position ${g.my_waitlist_position}` : 'You are registered'))
-      : null;
+    const sport = SPORTS[g.sport];
     app.replaceChildren(
-      h('p', {}, h('a', { href: '/' }, '← All games')),
-      h('div', { class: 'split' },
+      h('a', { class: 'back', href: '/' }, icon('back', 16), 'All games'),
+      h('div', { class: 'detail' },
         h('div', { class: 'stack' },
-          h('div', { class: 'card stack' },
-            h('div', { class: 'row' }, h('span', { class: 'pill sport' }, `${SPORT_ICON[g.sport]} ${g.sport}`), h('span', { class: `pill ${g.status}` }, g.status), h('span', { class: 'tag' }, `#${g.id}`)),
+          h('article', { class: 'card detail-hero', '--sport': sport.color },
+            h('span', { class: 'sport-tag' }, h('span', { class: 'sport-dot', style: { background: sport.color } }), sport.name),
             h('h1', {}, g.title),
-            h('div', {}, h('strong', {}, g.when)),
-            h('div', { class: 'muted' }, `${g.facility.name} — ${g.facility.location}`),
-            h('div', { class: 'muted' }, `Organized by ${g.organizer.name} · ${cap(g.skill_level)} level`),
-            g.description ? h('p', { style: { margin: '.25rem 0' } }, g.description) : null,
-            capacityBar(g),
-            g.status === 'OPEN' ? h('div', { class: 'callout' }, g.needed_to_confirm
-              ? `Needs ${g.needed_to_confirm} more player${g.needed_to_confirm === 1 ? '' : 's'} by ${g.deadline_local} or it is cancelled automatically.`
-              : 'Minimum reached.') : null,
-            g.status === 'CANCELLED' ? h('div', { class: 'callout warn' }, `Cancelled: ${g.cancel_reason || 'no reason given'}`) : null,
-            myLine,
-            h('div', { class: 'row' }, actions(g))),
-          h('div', { class: 'card' },
+            h('div', { class: 'facts' },
+              h('div', { class: 'fact' }, icon('clock'), h('div', {}, h('b', {}, fmtDay(g.starts_at)), h('br'), `${fmtTime(g.starts_at)} to ${fmtTime(g.ends_at)}`)),
+              h('div', { class: 'fact' }, icon('pin'), h('div', {}, h('b', {}, g.facility.name), h('br'), g.facility.location)),
+              h('div', { class: 'fact' }, icon('level'), h('div', {}, h('b', {}, LEVELS[g.skill_level]))),
+              h('div', { class: 'fact' }, icon('user'), h('div', {}, 'Organized by ', h('b', {}, g.organizer.name)))),
+            g.description ? h('p', { class: 'note' }, g.description) : null),
+          h('section', { class: 'card' },
+            h('h3', {}, `Who’s playing (${g.registered})`),
+            g.players.length
+              ? h('div', { class: 'people' }, g.players.map((p) => h('span', { class: 'person' }, h('span', { class: 'avatar' }, initials(p)), p)))
+              : h('p', { class: 'muted', style: { margin: 0 } }, 'Nobody yet. Be the first to join.'),
+            g.waitlisted ? h('p', { class: 'small muted', style: { margin: '12px 0 0' } }, `${plural(g.waitlisted, 'person', 'people')} on the waitlist, first come first served.`) : null),
+          h('section', { class: 'card' },
             h('h3', {}, 'History'),
-            h('table', {}, h('tbody', {}, g.events.map((e) => h('tr', {},
-              h('td', { class: 'muted small', style: { whiteSpace: 'nowrap' } }, new Date(e.at).toLocaleString('en-US', { timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short' })),
-              h('td', {}, e.from_status ? `${e.from_status} → ` : '', h('span', { class: `pill ${e.to_status}` }, e.to_status)),
-              h('td', { class: 'muted small' }, e.reason || '')))))) ),
-        h('div', { class: 'card' },
-          h('h3', {}, `Players (${g.registered})`),
-          g.players.length ? h('ol', { style: { paddingLeft: '1.2rem', margin: 0 } }, g.players.map((p) => h('li', {}, p))) : h('p', { class: 'muted' }, 'Nobody yet — be the first!'),
-          g.waitlisted ? h('p', { class: 'muted small' }, `+ ${g.waitlisted} on the waitlist (promoted automatically, first come first served).`) : null)));
+            h('ol', { class: 'timeline' }, g.events.map((e) => h('li', {}, h('div', {},
+              h('b', {}, statusLabel[e.to_status] || e.to_status), e.reason ? `: ${e.reason}` : '', h('br'),
+              h('span', { class: 'small' }, new Date(e.at).toLocaleString('en-US', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' })))))))),
+        joinPanel(g)));
   }
   await load();
   onGameEvents(({ game }) => { if (game && game.id === id) load(); });

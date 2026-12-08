@@ -1,63 +1,102 @@
-// Games page: filter upcoming games; cards update live when anyone joins or leaves.
+// Games board: pick a day, pick a sport, join straight from the list.
+// Data is fetched once and filtered in the browser, so filters feel instant;
+// Server-Sent Events keep every count live.
 'use strict';
 (async () => {
   const me = await renderHeader('games');
   const app = document.getElementById('app');
-  const state = { sport: '', date: '', time_of_day: '', has_space: false };
+  const state = { day: 'all', sport: '', open: false };
+  let games = [];
+  let mine = new Map();
 
-  const days = [];
-  for (let i = 0; i < 14; i++) {
-    const d = new Date(Date.now() + i * 86400000);
-    const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' }).format(d);
-    const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Intl.DateTimeFormat('en-US', { timeZone: 'America/Toronto', weekday: 'short', month: 'short', day: 'numeric' }).format(d);
-    days.push([iso, label]);
-  }
-
-  const list = h('div', { class: 'grid', id: 'list' });
-  const count = h('span', { class: 'muted small' });
-  const chip = (key, value, label) => h('button', {
-    class: 'chip', 'aria-pressed': String(state[key] === value),
-    onclick: (e) => { state[key] = state[key] === value ? '' : value; e.currentTarget.parentElement.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', String(state[key] === value)); load(); },
-  }, label);
+  const days = Array.from({ length: 7 }, (_, i) => dayKey(Date.now() + i * 86400000));
+  const daysEl = h('div', { class: 'days', role: 'group', 'aria-label': 'Day' });
+  const sportsEl = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Sport' });
+  const count = h('span', { class: 'count', 'aria-live': 'polite' });
+  const list = h('div', { id: 'list' });
 
   app.append(
-    h('div', { class: 'page-head' },
-      h('div', {}, h('h1', {}, 'Drop-in games'), h('p', { class: 'muted', style: { margin: 0 } },
-        'Join a game, and if it\'s full you go on the waitlist. Games confirm automatically when enough players sign up.')),
-      me ? h('a', { class: 'btn secondary', href: '/assistant' }, '💬 Ask the assistant') : h('a', { class: 'btn', href: '/login' }, 'Log in to join')),
-    h('div', { class: 'card stack', style: { marginBottom: '1.25rem' } },
-      h('div', { class: 'chips', role: 'group', 'aria-label': 'Sport' }, chip('sport', 'basketball', '🏀 Basketball'), chip('sport', 'volleyball', '🏐 Volleyball'), chip('sport', 'soccer', '⚽ Soccer')),
-      h('div', { class: 'row' },
-        h('div', { style: { minWidth: '180px' } }, h('label', { for: 'day' }, 'Day'),
-          h('select', { id: 'day', onchange: (e) => { state.date = e.target.value; load(); } }, h('option', { value: '' }, 'Any day'), days.map(([v, l]) => h('option', { value: v }, l)))),
-        h('div', { style: { minWidth: '180px' } }, h('label', { for: 'tod' }, 'Time'),
-          h('select', { id: 'tod', onchange: (e) => { state.time_of_day = e.target.value; load(); } },
-            h('option', { value: '' }, 'Any time'), h('option', { value: 'morning' }, 'Morning'), h('option', { value: 'afternoon' }, 'Afternoon'), h('option', { value: 'evening' }, 'Evening'))),
-        h('label', { class: 'row', style: { marginTop: '1.4rem', fontWeight: 500 } },
-          h('input', { type: 'checkbox', style: { width: 'auto' }, onchange: (e) => { state.has_space = e.target.checked; load(); } }), 'Only games with open spots'),
-        h('div', { style: { marginLeft: 'auto', marginTop: '1.4rem' } }, count))),
+    h('section', { class: 'board-head' },
+      h('div', {},
+        h('h1', {}, 'Find a game'),
+        h('p', { class: 'lede' }, 'Drop-in basketball, volleyball and soccer on campus. Join a game; if it’s full you go on the waitlist, and a game confirms itself once enough players are in.')),
+      daysEl,
+      h('div', { class: 'toolbar' },
+        sportsEl,
+        h('div', { class: 'row' },
+          h('label', { class: 'toggle' }, h('input', { type: 'checkbox', onchange: (e) => { state.open = e.target.checked; render(); } }), 'Open spots only'),
+          count))),
     list);
 
-  async function load() {
-    const params = new URLSearchParams();
-    Object.entries(state).forEach(([k, v]) => v && params.set(k, v));
+  function renderFilters() {
+    const perDay = (k) => games.filter((g) => dayKey(g.starts_at) === k && (!state.sport || g.sport === state.sport)).length;
+    daysEl.replaceChildren(
+      dayButton('all', 'This week', '', plural(games.filter((g) => !state.sport || g.sport === state.sport).length, 'game')),
+      ...days.map((k) => {
+        const ms = Date.parse(`${k}T12:00:00Z`);
+        const n = perDay(k);
+        return dayButton(k, relativeDay(k) || fmtDay(ms, { weekday: 'short', timeZone: 'UTC' }), fmtDay(ms, { day: 'numeric', timeZone: 'UTC' }), n ? plural(n, 'game') : 'No games', !n);
+      }));
+    // "This week" shows a week glyph rather than a date number
+    daysEl.firstChild.querySelector('.dnum').replaceChildren(icon('calendar', 24));
+    sportsEl.replaceChildren(
+      sportButton('', 'All sports'),
+      ...Object.entries(SPORTS).map(([key, sp]) => sportButton(key, sp.name, sp.color)));
+  }
+  function dayButton(key, name, num, sub, empty = false) {
+    return h('button', { type: 'button', class: `day ${empty ? 'empty-day' : ''}`, 'aria-pressed': String(state.day === key), onclick: () => { state.day = key; renderFilters(); render(); } },
+      h('span', { class: 'dname' }, name), h('span', { class: 'dnum' }, num), h('span', { class: 'dcount' }, sub));
+  }
+  function sportButton(key, label, color) {
+    return h('button', { type: 'button', 'aria-pressed': String(state.sport === key), onclick: () => { state.sport = key; renderFilters(); render(); } },
+      color ? h('span', { class: 'sport-dot', style: { background: color } }) : null, label);
+  }
+
+  function visible() {
+    return games
+      .filter((g) => state.day === 'all' || dayKey(g.starts_at) === state.day)
+      .filter((g) => !state.sport || g.sport === state.sport)
+      .filter((g) => !state.open || g.spots_left > 0)
+      .map((g) => ({ ...g, my_status: mine.get(g.id)?.my_status, my_waitlist_position: mine.get(g.id)?.my_waitlist_position }));
+  }
+
+  function render(flashId) {
+    const rows = visible();
+    count.textContent = plural(rows.length, 'game');
+    if (!rows.length) {
+      list.replaceChildren(h('div', { class: 'empty' }, h('b', {}, 'No games match'), state.day !== 'all' ? 'Try another day, or switch to This week.' : 'Try another sport or turn off Open spots only.'));
+      return;
+    }
+    const groups = new Map();
+    for (const g of rows) { const k = dayKey(g.starts_at); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(g); }
+    list.replaceChildren(...[...groups].map(([k, gs]) => {
+      const ms = Date.parse(`${k}T12:00:00Z`);
+      return h('section', { class: 'day-group', 'aria-label': fmtDay(ms, { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }) },
+        h('div', { class: 'day-label' }, relativeDay(k) || fmtDay(ms, { timeZone: 'UTC', weekday: 'long' }), h('span', {}, fmtDay(ms, { timeZone: 'UTC', month: 'long', day: 'numeric' }))),
+        h('div', { class: 'games' }, gs.map((g) => gameRow(g, { onJoin: me?.verified ? (game, btn) => quickJoin(game, btn, load) : me ? null : (game, btn) => quickJoin(game, btn) }))));
+    }));
+    if (flashId) list.querySelector(`[data-id="${flashId}"]`)?.classList.add('flash');
+  }
+
+  async function load(flashId) {
     try {
-      const data = await api(`/api/games?${params}`);
-      count.textContent = `${data.count} game${data.count === 1 ? '' : 's'}`;
-      list.replaceChildren(...(data.count ? data.games.map(gameCard) : [h('div', { class: 'empty', style: { gridColumn: '1/-1' } }, 'No games match these filters. Try another day or sport.')]));
+      const [all, my] = await Promise.all([api('/api/games?limit=100'), me ? api('/api/me/registrations') : Promise.resolve({ games: [] })]);
+      games = all.games;
+      mine = new Map(my.games.map((g) => [g.id, g]));
+      renderFilters();
+      render(flashId);
     } catch (e) { showError(list, e); }
   }
   await load();
 
-  // Live: replace a card in place when its game changes (counts, status).
+  // Live: patch the one game that changed; re-render keeps filters as they are.
   onGameEvents(({ game }) => {
     if (!game) return;
-    const old = list.querySelector(`[data-id="${game.id}"]`);
-    if (old) {
-      if (['CANCELLED', 'COMPLETED'].includes(game.status)) { old.remove(); return; }
-      const fresh = gameCard(game);
-      fresh.classList.add('flash');
-      old.replaceWith(fresh);
-    } else if (game.status === 'OPEN') load();
+    const i = games.findIndex((g) => g.id === game.id);
+    if (i >= 0 && ['CANCELLED', 'COMPLETED'].includes(game.status)) games.splice(i, 1);
+    else if (i >= 0) games[i] = game;
+    else if (['OPEN', 'CONFIRMED'].includes(game.status)) { load(game.id); return; }
+    if (me) api('/api/me/registrations').then((my) => { mine = new Map(my.games.map((g) => [g.id, g])); renderFilters(); render(game.id); }).catch(() => {});
+    else { renderFilters(); render(game.id); }
   });
 })();
