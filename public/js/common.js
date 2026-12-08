@@ -357,7 +357,9 @@ function initChat(me) {
         : null;
       const meta = h('div', { class: 'msg-meta' }, `${(r.ms / 1000).toFixed(1)} s`,
         steps ? h('button', { type: 'button', onclick: () => { steps.hidden = !steps.hidden; } }, 'How I found this') : null);
-      const msg = botMessage(r.answer || 'I couldn’t put an answer together. Try asking another way.', [steps, meta]);
+      // The server re-ran the request with the rule-based baseline because the AI model failed.
+      const note = r.fallback ? h('div', { class: 'fallback-note' }, 'Answered by the backup rules (the AI model is busy)') : null;
+      const msg = botMessage(r.answer || 'I couldn’t put an answer together. Try asking another way.', [note, steps, meta]);
       log.append(msg);
       if (r.pending_action) confirmCard(r.pending_action, msg);
       state.history.push({ role: 'assistant', content: r.answer }); save();

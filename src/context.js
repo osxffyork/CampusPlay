@@ -10,7 +10,7 @@ const createAdminService = require('./services/admin');
 const { createAgent, createProvider } = require('./ai/agent');
 const { clock } = require('./lib/time');
 
-function createContext({ dbFile = config.dbFile, ai = config.ai, provider, logAi = true } = {}) {
+function createContext({ dbFile = config.dbFile, ai = config.ai, provider, logAi = true, aiFallback = true } = {}) {
   const db = openDatabase(dbFile);
   const repos = createRepositories(db);
   const bus = new EventEmitter();
@@ -20,7 +20,7 @@ function createContext({ dbFile = config.dbFile, ai = config.ai, provider, logAi
     auth: createAuthService({ repos, clock, config }),
     admin: createAdminService({ repos, clock }),
   };
-  const agent = createAgent({ services, repos, clock, provider: provider || createProvider(ai), aiConfig: ai, log: logAi });
+  const agent = createAgent({ services, repos, clock, provider: provider || createProvider(ai), aiConfig: ai, log: logAi, fallbackOnError: aiFallback });
   return { db, repos, services, agent, bus, clock, config };
 }
 

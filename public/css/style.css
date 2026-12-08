@@ -356,6 +356,7 @@ body.auth-page main { max-width: none; padding: 0; }
 .bubble strong { font-weight: 700; }
 .bubble a.gref { font-weight: 650; text-decoration: none; background: rgba(43, 76, 240, .1); padding: 0 5px; border-radius: 5px; }
 .bubble a.gref:hover { background: rgba(43, 76, 240, .18); }
+.fallback-note { margin-top: 6px; padding-left: 4px; font-size: .74rem; color: var(--ink-3); font-style: italic; }
 .msg-meta { display: flex; gap: 10px; align-items: center; margin-top: 6px; padding-left: 4px; font-size: .74rem; color: var(--ink-3); }
 .msg-meta button { background: none; color: var(--ink-3); padding: 0; font-size: .74rem; font-weight: 600; border-radius: 4px; }
 .msg-meta button:hover { color: var(--ink); background: none; }
@@ -384,7 +385,7 @@ body.auth-page main { max-width: none; padding: 0; }
    Admin / evaluation pieces (shared classes)
    ========================================================================== */
 .kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
-.kpi .value { overflow-wrap: anywhere; font-family: var(--font-display); font-size: clamp(1.5rem, 2.4vw, 2rem); font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.kpi .value { overflow-wrap: break-word; font-family: var(--font-display); font-size: clamp(1.4rem, 2vw, 1.8rem); font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .kpi .label { font-size: .84rem; color: var(--ink-2); margin-top: 4px; }
 table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }

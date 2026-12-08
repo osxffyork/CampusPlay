@@ -34,7 +34,9 @@ async function postJson(url, headers, body, { timeoutMs = 30000, retries = 2 } =
       continue;
     }
     const status = res.status === 401 || res.status === 403 ? 502 : res.status === 429 ? 503 : 502;
-    throw new AppError(status, res.status === 429 ? 'AI_RATE_LIMITED' : 'AI_PROVIDER_ERROR', `Model API returned HTTP ${res.status}: ${text.slice(0, 300)}`);
+    const err = new AppError(status, res.status === 429 ? 'AI_RATE_LIMITED' : 'AI_PROVIDER_ERROR', `Model API returned HTTP ${res.status}: ${text.slice(0, 300)}`);
+    err.upstreamStatus = res.status; // lets the agent tell 429/5xx (retry with the baseline) from 400/401 (a real error)
+    throw err;
   }
 }
 

@@ -6,6 +6,10 @@
 //   * side-effect tools (join/withdraw) only PREVIEW; a human must press Confirm
 //   * maxSteps budget + audit log of every step
 //   * kill switch: AI_SIDE_EFFECTS_ENABLED=false
+// Fallbacks:
+//   * empty final answer -> a plain template built from the last successful read-tool result
+//   * provider failure (network error, timeout, HTTP 429 or 5xx) -> the request is re-run once
+//     with the rule-based baseline and returned with fallback: true
 const crypto = require('crypto');
 const Ajv = require('ajv');
 const { createTools } = require('./tools');
@@ -24,6 +28,54 @@ function validateArgs(tool, args) {
   return check(copy) ? { ok: true, args: copy } : { ok: false, error: check.errors.map((e) => `${e.instancePath || 'args'} ${e.message}`).join('; ') };
 }
 
+// ---------- empty-answer fallback ----------
+const READ_TOOLS = new Set(['search_games', 'get_game_details', 'get_my_schedule', 'list_facilities']);
+const playerCount = (g) => String(g.players || '').split(' ')[0]; // "3/8 (minimum 4)" -> "3/8"
+const gameLine = (g) => `${g.title} (#${g.id}) — ${g.when} at ${g.facility}, ${playerCount(g)} players, ${g.status}`;
+const myStatus = (g) => (g.my_status === 'WAITLISTED'
+  ? `you're on the waitlist${g.my_waitlist_position ? ` (position ${g.my_waitlist_position})` : ''}`
+  : g.my_status === 'REGISTERED' ? "you're registered" : "you're not registered");
+
+// Builds an answer from the last successful read-tool result, or null if there is none.
+function templateAnswer(trace) {
+  const last = [...trace].reverse().find((s) => s.ok && READ_TOOLS.has(s.tool));
+  if (!last) return null;
+  const o = last.observation;
+  const list = (games, line) => games.map((g) => `- ${line(g)}`).join('\n');
+  switch (last.tool) {
+    case 'search_games':
+      return o.games?.length
+        ? `I found ${o.games.length} game${o.games.length === 1 ? '' : 's'}:\n${list(o.games, gameLine)}`
+        : 'No upcoming games matched that search.';
+    case 'get_my_schedule':
+      return o.games?.length
+        ? `You have ${o.games.length} upcoming game${o.games.length === 1 ? '' : 's'}:\n${list(o.games, (g) => `${gameLine(g)}, ${myStatus(g)}`)}`
+        : "You aren't registered or waitlisted for any upcoming games.";
+    case 'get_game_details':
+      return `${gameLine(o)}. Organizer: ${o.organizer}. Confirmation deadline: ${o.confirmation_deadline}. For you: ${myStatus(o)}.`;
+    case 'list_facilities':
+      return o.facilities?.length
+        ? `Our facilities:\n${o.facilities.map((f) => `- ${f.name} (${f.location}): ${f.sports.join(', ')}, up to ${f.capacity} players`).join('\n')}`
+        : 'There are no facilities set up yet.';
+    default:
+      return null;
+  }
+}
+
+// ---------- provider-failure fallback ----------
+// Errors worth retrying with the baseline: the model could not answer right now.
+function isTransientProviderError(e) {
+  if (!e || !e.fromProvider) return false;
+  return [e, e.cause].filter(Boolean).some((x) => {
+    const s = Number(x.upstreamStatus);
+    return x.code === 'AI_UNREACHABLE' || x.code === 'AI_RATE_LIMITED'
+      || s === 429 || s >= 500
+      || x.name === 'TimeoutError' || x.name === 'AbortError'
+      || /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN)$/.test(x.code || '')
+      || (x instanceof TypeError && /fetch/i.test(x.message));
+  });
+}
+
 const DEFAULT_MODELS = { openai: 'openai/gpt-oss-120b', anthropic: 'claude-haiku-5-5', baseline: 'baseline-rules' };
 
 function createProvider(ai) {
@@ -34,11 +86,24 @@ function createProvider(ai) {
   throw new Error(`Unknown AI_PROVIDER "${ai.provider}" (use openai, anthropic or baseline).`);
 }
 
-function createAgent({ services, repos, clock, provider, aiConfig, log = true }) {
+function createAgent({ services, repos, clock, provider, aiConfig, log = true, fallbackOnError = true }) {
   const pending = new Map(); // actionId -> { userId, tool, args, summary, expiresAt }
   const PENDING_TTL = 10 * 60 * 1000;
+  let backupProvider = null;
 
-  async function run({ user, message, history = [] }) {
+  async function run(input) {
+    try {
+      return await runWith(provider, input);
+    } catch (e) {
+      if (!fallbackOnError || provider.name === 'baseline' || !isTransientProviderError(e)) throw e;
+      // The model is busy or unreachable: answer once with the rule-based baseline instead of failing.
+      backupProvider = backupProvider || baselineProvider();
+      const backup = await runWith(backupProvider, input);
+      return { ...backup, fallback: true, provider: 'baseline', fallback_reason: e.code || 'AI_ERROR' };
+    }
+  }
+
+  async function runWith(provider, { user, message, history = [] }) {
     const started = Date.now();
     const now = clock.now();
     const tools = createTools({ services: { ...services, repos }, user });
@@ -50,13 +115,24 @@ function createAgent({ services, repos, clock, provider, aiConfig, log = true })
     let pendingAction = null;
     let steps = 0;
     let error = null;
+    let emptyFinal = false;
 
     try {
       for (steps = 1; steps <= aiConfig.maxSteps; steps++) {
-        const reply = await provider.complete({ system, messages, tools, context: { today: dateContext(now).today } });
+        let reply;
+        try {
+          reply = await provider.complete({ system, messages, tools, context: { today: dateContext(now).today } });
+        } catch (e) {
+          e.fromProvider = true; // lets run() tell a model failure from a bug in our own code
+          throw e;
+        }
         usage.input += reply.usage.input;
         usage.output += reply.usage.output;
-        if (!reply.toolCalls.length) { answer = reply.text; break; }
+        if (!reply.toolCalls.length) {
+          answer = (reply.text || '').trim() ? reply.text : '';
+          emptyFinal = !answer;
+          break;
+        }
 
         messages.push({ role: 'assistant', content: reply.text, toolCalls: reply.toolCalls });
         for (const call of reply.toolCalls) {
@@ -96,7 +172,11 @@ function createAgent({ services, repos, clock, provider, aiConfig, log = true })
           messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: JSON.stringify(obs) });
         }
       }
-      if (!answer) answer = pendingAction ? `${pendingAction.summary}. Press Confirm to go ahead.` : 'Sorry, I could not finish that request within my step budget. Please try rephrasing.';
+      if (!answer) {
+        if (pendingAction) answer = `${pendingAction.summary}. Press Confirm to go ahead.`;
+        else if (emptyFinal) answer = templateAnswer(trace) || 'Sorry, I could not put an answer together. Please try rephrasing.';
+        else answer = 'Sorry, I could not finish that request within my step budget. Please try rephrasing.';
+      }
     } catch (e) {
       error = e;
     }
@@ -120,7 +200,13 @@ function createAgent({ services, repos, clock, provider, aiConfig, log = true })
         });
       } catch { /* logging must never break the request */ }
     }
-    if (error) throw error instanceof AppError ? error : new AppError(502, 'AI_ERROR', error.message);
+    if (error) {
+      // A failed run must not leave an action waiting for confirmation.
+      if (pendingAction) pending.delete(pendingAction.id);
+      const err = error instanceof AppError ? error : new AppError(502, 'AI_ERROR', error.message);
+      if (err !== error) { err.cause = error; if (error.fromProvider) err.fromProvider = true; }
+      throw err;
+    }
     return result;
   }
 
@@ -144,4 +230,4 @@ function createAgent({ services, repos, clock, provider, aiConfig, log = true })
   return { run, confirm, cancel, provider };
 }
 
-module.exports = { createAgent, createProvider, DEFAULT_MODELS, validateArgs };
+module.exports = { createAgent, createProvider, DEFAULT_MODELS, validateArgs, templateAnswer, isTransientProviderError };

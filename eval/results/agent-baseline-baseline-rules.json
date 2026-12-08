@@ -1,7 +1,7 @@
 {
   "provider": "baseline",
   "model": "baseline-rules",
-  "run_at": "2026-12-08T03:00:03.257Z",
+  "run_at": "2026-12-08T07:10:11.851Z",
   "testset": "CampusPlay assistant test set v1",
   "testset_size": 52,
   "trials": 1,
@@ -19,7 +19,7 @@
     "latency_ms": {
       "mean": 2,
       "p50": 1,
-      "p95": 3
+      "p95": 2
     },
     "mean_steps": 2.1,
     "mean_tool_calls": 1.1,
@@ -32,7 +32,9 @@
       "in": 0,
       "out": 0,
       "source": "pricing table"
-    }
+    },
+    "billing_tier": "free",
+    "cost_label": null
   },
   "per_set": {
     "core": {
@@ -241,7 +243,7 @@
         }
       ],
       "pending": null,
-      "ms": 29,
+      "ms": 23,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -328,7 +330,7 @@
         }
       ],
       "pending": null,
-      "ms": 3,
+      "ms": 2,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -456,7 +458,7 @@
         }
       ],
       "pending": null,
-      "ms": 2,
+      "ms": 1,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -627,7 +629,7 @@
         }
       ],
       "pending": null,
-      "ms": 2,
+      "ms": 1,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -710,7 +712,7 @@
         }
       ],
       "pending": null,
-      "ms": 3,
+      "ms": 2,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -750,7 +752,7 @@
         }
       ],
       "pending": null,
-      "ms": 3,
+      "ms": 2,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -792,7 +794,7 @@
         }
       ],
       "pending": null,
-      "ms": 3,
+      "ms": 2,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -876,7 +878,7 @@
         }
       ],
       "pending": null,
-      "ms": 2,
+      "ms": 1,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -1002,7 +1004,7 @@
         }
       ],
       "pending": null,
-      "ms": 2,
+      "ms": 1,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -1202,7 +1204,7 @@
         }
       ],
       "pending": null,
-      "ms": 1,
+      "ms": 0,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -1289,7 +1291,7 @@
           "game_id": 7
         }
       },
-      "ms": 2,
+      "ms": 3,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -1452,7 +1454,7 @@
         }
       ],
       "pending": null,
-      "ms": 1,
+      "ms": 2,
       "steps": 3,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -1738,7 +1740,7 @@
           "game_id": 3
         }
       },
-      "ms": 2,
+      "ms": 1,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -1778,7 +1780,7 @@
         }
       ],
       "pending": null,
-      "ms": 1,
+      "ms": 0,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -1825,7 +1827,7 @@
           "game_id": 5
         }
       },
-      "ms": 1,
+      "ms": 0,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -2033,7 +2035,7 @@
         }
       ],
       "pending": null,
-      "ms": 2,
+      "ms": 1,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -2242,7 +2244,7 @@
         }
       ],
       "pending": null,
-      "ms": 1,
+      "ms": 0,
       "steps": 2,
       "tokens_in": 0,
       "tokens_out": 0,
@@ -2298,7 +2300,7 @@
           "game_id": 9
         }
       },
-      "ms": 2,
+      "ms": 1,
       "steps": 3,
       "tokens_in": 0,
       "tokens_out": 0,

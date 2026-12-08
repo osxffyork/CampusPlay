@@ -38,6 +38,8 @@ const config = {
     // Optional price override in USD per million tokens (otherwise src/ai/pricing.js).
     priceInPerMTok: process.env.AI_PRICE_IN_PER_MTOK,
     priceOutPerMTok: process.env.AI_PRICE_OUT_PER_MTOK,
+    // 'free' = the API key is on a free tier, so the reported cost is a paid-tier equivalent.
+    billingTier: (process.env.AI_BILLING_TIER || 'free').toLowerCase(),
   },
 };
 

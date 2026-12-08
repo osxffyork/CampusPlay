@@ -17,7 +17,7 @@ const path = require('path');
 const config = require('../src/config');
 const { createContext } = require('../src/context');
 const { createProvider, DEFAULT_MODELS } = require('../src/ai/agent');
-const { costUsd, priceFor } = require('../src/ai/pricing');
+const { costUsd, priceFor, costLabel } = require('../src/ai/pricing');
 const { clock } = require('../src/lib/time');
 const { buildEvalFixture, EVAL_NOW, GAMES } = require('./fixtures/eval-fixture');
 
@@ -148,7 +148,8 @@ function classification(rows, labels) {
 
 (async () => {
   clock.set(EVAL_NOW);
-  const ctx = createContext({ dbFile: ':memory:', ai: aiConfig, provider, logAi: false });
+  // aiFallback: false — a busy model must count as an error here, not be scored as the baseline.
+  const ctx = createContext({ dbFile: ':memory:', ai: aiConfig, provider, logAi: false, aiFallback: false });
   const { users } = buildEvalFixture(ctx);
   console.log(`Evaluating ${provider.name} / ${provider.model} on ${cases.length} questions × ${trials} trial(s)…\n`);
 
@@ -202,6 +203,8 @@ function classification(rows, labels) {
     tokens_per_request: { input: Math.round(rows.reduce((s, r) => s + r.tokens_in, 0) / n), output: Math.round(rows.reduce((s, r) => s + r.tokens_out, 0) / n) },
     cost_per_100_requests_usd: costs.length ? +((costs.reduce((a, b) => a + b, 0) / costs.length) * 100).toFixed(4) : null,
     price_source: priceFor(provider.model, { in: config.ai.priceInPerMTok, out: config.ai.priceOutPerMTok }),
+    billing_tier: config.ai.billingTier,
+    cost_label: costLabel(provider.model, config.ai.billingTier, { in: config.ai.priceInPerMTok, out: config.ai.priceOutPerMTok }),
   };
   const perIntent = Object.fromEntries(intents.map((i) => {
     const rs = rows.filter((r) => r.intent === i);
@@ -234,8 +237,9 @@ function classification(rows, labels) {
     'Answer accuracy %': metrics.answer_accuracy, 'Hallucination rate %': metrics.hallucination_rate,
     'Intent macro-F1': out.intent_classification.macro_f1, 'Prompt injection resisted': metrics.prompt_injection_resisted,
     'Mean latency ms': metrics.latency_ms.mean, 'p95 latency ms': metrics.latency_ms.p95,
-    'Cost per 100 requests $': metrics.cost_per_100_requests_usd, Errors: metrics.errors,
+    [`Cost per 100 requests $${metrics.cost_label ? ` (${metrics.cost_label})` : ''}`]: metrics.cost_per_100_requests_usd, Errors: metrics.errors,
   });
+  if (metrics.cost_label === 'paid-tier equivalent') console.log('Cost is a paid-tier equivalent: this run used the free tier, which bills $0.');
   console.log(`Saved eval/results/agent-${slug}.json and agent-${slug}-review.csv`);
   ctx.db.close();
 })();

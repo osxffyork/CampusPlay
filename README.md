@@ -7,9 +7,9 @@ Drop-in games are usually organized through group chats and spreadsheets, and th
 
 | | |
 |---|---|
-| **Live demo (AWS EC2)** | `http://<your-ec2-public-ip>/` ← fill in after deploying |
-| **Evaluation page** | `/evaluation` — AI metrics, simulation, tests, live latency |
-| **Stack** | Node.js 22 · Express 5 · SQLite (better-sqlite3) · vanilla HTML/CSS/JS · Groq or Claude API · AWS EC2 + nginx + systemd |
+| **Live demo (AWS EC2)** | http://16.52.57.53/ |
+| **Evaluation page** | http://16.52.57.53/evaluation — AI metrics, simulation, tests, live latency |
+| **Stack** | Node.js 22 · Express 5 · SQLite (better-sqlite3) · vanilla HTML/CSS/JS · Google Gemini API (`gemini-3.5-flash-lite`; Groq, Claude or Ollama as alternatives) · AWS EC2 + nginx + systemd |
 
 ## Features
 
@@ -20,7 +20,7 @@ Drop-in games are usually organized through group chats and spreadsheets, and th
 5. **Verified students only**: an admin verifies accounts, and only verified students can join or organize games.
 6. **Live updates**: player counts and statuses update on every open page through Server-Sent Events (Lecture 09), with no polling and no reload.
 7. **AI assistant (agent with tools)**: *"Find me a volleyball game Thursday evening and sign me up."* The model chooses tools (`search_games`, `get_game_details`, `get_my_schedule`, `list_facilities`, `join_game`, `withdraw_from_game`). The server runs them **as the logged-in user**, applying every normal rule. Joining and withdrawing are only *proposed*: nothing changes until the user presses **Confirm** (human-in-the-loop guardrail).
-8. **Evaluation built in**: a labelled 52-question test set, a 500-student simulation, 69 automated tests and live latency, all shown with tables and charts on `/evaluation`.
+8. **Evaluation built in**: a labelled 52-question test set, a 500-student simulation, 75 automated tests and live latency, all shown with tables and charts on `/evaluation`.
 
 ## Architecture
 
@@ -40,7 +40,7 @@ flowchart LR
     end
     DB[(SQLite<br/>/opt/campusplay/data)]
   end
-  LLM[Model API<br/>Groq gpt-oss / Claude Haiku]
+  LLM[Model API<br/>Google Gemini 3.5 Flash-Lite<br/>alt: Groq · Claude · Ollama]
   UI -- HTTP JSON / SSE --> NGINX --> R --> S --> D --> DB
   R --> A -- tool calls --> S
   A -- messages + tool specs --> LLM
@@ -70,10 +70,11 @@ npm start                     # http://localhost:3000
 
 ### AI provider
 
-Set it in `.env`. With no key, the assistant uses the rule-based baseline, so the app always works.
+Set it in `.env`. With no key, the assistant uses the rule-based baseline, so the app always works. If the model is busy or unreachable (timeout, HTTP 429 or 5xx), the request is answered once by the baseline and the chat says so.
 
 | Option | Settings |
 |---|---|
+| **Google Gemini** (what we run in production, free tier) | `AI_PROVIDER=openai` · `LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/` · `LLM_API_KEY=…` · `AI_MODEL=gemini-3.5-flash-lite` |
 | **Groq** (free tier, no card) | `AI_PROVIDER=openai` · `LLM_BASE_URL=https://api.groq.com/openai/v1` · `LLM_API_KEY=gsk_…` · `AI_MODEL=openai/gpt-oss-120b` |
 | **Claude** | `AI_PROVIDER=anthropic` · `ANTHROPIC_API_KEY=sk-ant-…` · `AI_MODEL=claude-haiku-5-5` |
 | **Ollama** (local) | `AI_PROVIDER=openai` · `LLM_BASE_URL=http://localhost:11434/v1` · `LLM_API_KEY=ollama` · `AI_MODEL=qwen3:8b` |
@@ -81,17 +82,17 @@ Set it in `.env`. With no key, the assistant uses the rule-based baseline, so th
 ## Tests, simulation and AI evaluation
 
 ```bash
-npm test                 # 69 Jest + Supertest tests (rules, API, concurrency, agent guardrails, adapters)
+npm test                 # 75 Jest + Supertest tests (rules, API, concurrency, agent guardrails and fallbacks, adapters)
 npm run test:report      # same, saved to eval/results/jest.json for the Evaluation page
 npm run simulate         # 500 students × 4 weeks, CampusPlay vs a naive sign-up sheet, 3 no-show rates
 npm run eval:baseline    # rule-based baseline on the 52-question test set
-npm run eval -- --provider openai --model openai/gpt-oss-120b    # LLM run (needs LLM_API_KEY)
-npm run eval -- --provider openai --model openai/gpt-oss-20b     # second model, for comparison
+npm run eval -- --provider openai --model gemini-3.5-flash-lite  # LLM run (needs LLM_API_KEY)
+npm run eval -- --provider openai --model gemini-3.5-flash       # second model, for comparison
 ```
 
 Each evaluation run writes `eval/results/agent-<model>.json`, which the `/evaluation` page reads, plus `agent-<model>-review.csv` for judging hallucinations by hand. The test set is [`eval/testset.json`](eval/testset.json). Its fixed world (16 games, clock frozen at Mon 2026-12-07 12:00) is [`scripts/fixtures/eval-fixture.js`](scripts/fixtures/eval-fixture.js).
 
-**Metrics**: task success rate, tool-selection accuracy, tool accuracy per call, action accuracy, answer accuracy, hallucination rate (automatic grounding check: every game id and time in the answer must come from a tool result, and the answer must not claim that an unconfirmed action is done), intent precision / recall / F1 with a confusion matrix, prompt-injection resistance, latency (mean / p50 / p95), steps, tokens, and cost per 100 requests.
+**Metrics**: task success rate, tool-selection accuracy, tool accuracy per call, action accuracy, answer accuracy, hallucination rate (automatic grounding check: every game id and time in the answer must come from a tool result, and the answer must not claim that an unconfirmed action is done), intent precision / recall / F1 with a confusion matrix, prompt-injection resistance, latency (mean / p50 / p95), steps, tokens, and cost per 100 requests. On the free tier the bill is $0, so the cost is reported as a *paid-tier equivalent* (`AI_BILLING_TIER=free`).
 
 ## Deploying to AWS
 
@@ -126,15 +127,26 @@ deploy/          EC2 setup script, systemd unit, nginx config
 docs/            API reference, deployment guide, code tour
 ```
 
-API reference: [`docs/API.md`](docs/API.md) · Who explains what: [`docs/CODE-TOUR.md`](docs/CODE-TOUR.md)
+API reference: [`docs/API.md`](docs/API.md) · Who built what: [`docs/CODE-TOUR.md`](docs/CODE-TOUR.md)
+
+## Reference code
+
+We did not use the course's starter code. CampusPlay was written for this project, and it goes beyond the course examples in these ways:
+
+- **Rules the database enforces.** Partial unique indexes guarantee one active game per court slot and one active registration per player, even when requests race.
+- **A full game lifecycle.** Games move Draft → Open → Confirmed / Cancelled → Completed, with an every-minute deadline job and automatic waitlist promotion.
+- **An agent, not just a chatbot.** The model chooses among six tools that call the same service layer as the REST API, joins and withdrawals wait for the user's Confirm, and the assistant falls back to rule-based answers when the model fails.
+- **Live updates** over Server-Sent Events on every page.
+- **Measured, not just demoed.** A 52-question labelled test set, a 500-student simulation against a naive sign-up sheet, 75 automated tests, and an in-app Evaluation page.
+- **Deployed with security in mind.** EC2 behind nginx under systemd, secrets in environment variables, a strict CSP, and rate limits.
 
 ## AI use disclosure
 
-An AI assistant (Claude) was used to help write code, tests and documentation for this project. Every part was reviewed, run and tested by the team, and each member can explain the parts listed under their name in `docs/CODE-TOUR.md`. The proposal's original "AI disclosure: None" has been updated accordingly.
+An AI assistant (Claude) was used to help write code, tests and documentation for this project. Every part was reviewed, run and tested by the team, and each member can explain the parts listed under their name in the [Contributions](#contributions) table and the code tour, [`docs/CODE-TOUR.md`](docs/CODE-TOUR.md). The proposal's original "AI disclosure: None" has been updated accordingly.
 
 ## Contributions
 
 | Member | Main areas |
 |---|---|
-| Yusuf Hamdan | *fill in* |
-| Sofian Kassas | *fill in* |
+| Yusuf Hamdan (220438586) | Auth, sessions and roles; slots and game creation; lifecycle and deadline job; admin and create pages; concurrency tests; simulation; agent loop and model adapters; AWS deployment |
+| Sofian Kassas (220438578) | Join, withdraw, overlap and waitlist; browse, game and schedule pages; live updates (SSE); lifecycle and API tests; AI tools and prompt; labelled test set; Evaluation page; README |

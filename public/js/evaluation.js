@@ -53,6 +53,10 @@ const runName = (r) => (r.provider === 'baseline' ? 'Rule-based baseline' : r.mo
   let data;
   try { data = await api('/api/evaluation'); } catch (e) { showError(app, e); return; }
   const runs = data.agent_runs || [];
+  // Free-tier runs bill $0: their cost is what the same run would cost on the paid tier.
+  const costText = (m, none = '—', withLabel = false) => (m.cost_per_100_requests_usd === null || m.cost_per_100_requests_usd === undefined
+    ? none
+    : `$${m.cost_per_100_requests_usd}${withLabel && m.cost_label === 'paid-tier equivalent' ? ' (paid-tier equivalent)' : ''}`);
 
   app.append(h('div', { class: 'page-head' }, h('div', {},
     h('h1', {}, 'Evaluation'),
@@ -69,7 +73,7 @@ const runName = (r) => (r.provider === 'baseline' ? 'Rule-based baseline' : r.mo
     const m = llm.metrics;
     app.append(h('div', { class: 'kpis' },
       [['Task success', pct(m.task_success_rate)], ['Hallucination rate', pct(m.hallucination_rate)], ['Mean latency', `${m.latency_ms.mean} ms`],
-        ['Cost / 100 requests', m.cost_per_100_requests_usd === null ? '—' : `$${m.cost_per_100_requests_usd}`], ['Prompt injection', m.prompt_injection_resisted ? 'Resisted' : 'Followed ⚠']]
+        [m.cost_label === 'paid-tier equivalent' ? 'Cost / 100 requests, paid-tier equivalent' : 'Cost / 100 requests', costText(m)], ['Prompt injection', m.prompt_injection_resisted ? 'Resisted' : 'Followed ⚠']]
         .map(([l, v]) => h('div', { class: 'card kpi' }, h('div', { class: 'value' }, v), h('div', { class: 'label' }, `${l} · ${runName(llm)}`)))));
 
     const shown = runs.slice(0, 3);
@@ -94,7 +98,7 @@ const runName = (r) => (r.provider === 'baseline' ? 'Rule-based baseline' : r.mo
       ['Latency mean / p50 / p95 (ms)', (r) => `${r.metrics.latency_ms.mean} / ${r.metrics.latency_ms.p50} / ${r.metrics.latency_ms.p95}`],
       ['Mean steps · tool calls', (r) => `${r.metrics.mean_steps} · ${r.metrics.mean_tool_calls}`],
       ['Tokens per request (in / out)', (r) => `${r.metrics.tokens_per_request.input} / ${r.metrics.tokens_per_request.output}`],
-      ['Cost per 100 requests (USD)', (r) => (r.metrics.cost_per_100_requests_usd === null ? 'n/a' : `$${r.metrics.cost_per_100_requests_usd}`)],
+      ['Cost per 100 requests (USD)', (r) => costText(r.metrics, 'n/a', true)],
       ['Errors', (r) => r.metrics.errors], ['Questions × trials', (r) => `${r.testset_size} × ${r.trials}`], ['Run at', (r) => new Date(r.run_at).toLocaleString()],
     ];
     app.append(h('div', { class: 'card table-wrap', style: { marginTop: '1rem' } }, h('h3', {}, 'All metrics'),

@@ -1,5 +1,5 @@
 // Adapter for any OpenAI-compatible Chat Completions API:
-// Groq (free tier), OpenAI, OpenRouter, Mistral, Ollama (local), Gemini... — Lecture 10, slide 31.
+// Groq (free tier), OpenAI, OpenRouter, Mistral, Ollama (local)... — Lecture 10, slide 31.
 // Change LLM_BASE_URL + LLM_API_KEY + AI_MODEL and the same agent runs on another model.
 const { postJson } = require('./http');
 
