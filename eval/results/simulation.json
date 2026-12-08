@@ -1,0 +1,163 @@
+{
+  "run_at": "2026-12-08T03:00:08.985Z",
+  "assumptions": {
+    "students": 500,
+    "weeks": 4,
+    "seed": 7,
+    "gamesPerWeek": 60,
+    "unverifiedShare": 0.1,
+    "withdrawProb": 0.15,
+    "overfillProb": 0.1,
+    "refillProb": 0.25,
+    "noShowRates": [
+      0.1,
+      0.2,
+      0.3
+    ],
+    "demandRange": [
+      0.5,
+      1.5
+    ],
+    "times": [
+      "08:00",
+      "12:00",
+      "16:00",
+      "18:00",
+      "20:00"
+    ],
+    "timeWeights": [
+      0.5,
+      1,
+      1,
+      2.5,
+      2
+    ],
+    "startMonday": "2027-01-04"
+  },
+  "runs": [
+    {
+      "no_show_rate": 0.1,
+      "campusplay": {
+        "game_requests": 240,
+        "games_opened": 213,
+        "reached_min": 157,
+        "played_ok": 137,
+        "double_bookings": 0,
+        "overfilled": 0,
+        "turned_away": 0,
+        "wasted_trips": 265,
+        "promoted_from_waitlist": 117,
+        "overlap_double_commitments": 0,
+        "cancelled_early": 31,
+        "unverified_admitted": 0,
+        "no_free_court": 27,
+        "moved_to_other_court": 38,
+        "blocked_unverified": 278,
+        "blocked_overlap": 75,
+        "reached_min_pct": 73.7,
+        "played_ok_pct": 64.3,
+        "played_ok_per_request_pct": 57.1
+      },
+      "naive_sheet": {
+        "game_requests": 240,
+        "games_opened": 240,
+        "reached_min": 195,
+        "played_ok": 130,
+        "double_bookings": 57,
+        "overfilled": 36,
+        "turned_away": 334,
+        "wasted_trips": 803,
+        "promoted_from_waitlist": 0,
+        "overlap_double_commitments": 72,
+        "cancelled_early": 0,
+        "unverified_admitted": 241,
+        "reached_min_pct": 81.3,
+        "played_ok_pct": 54.2,
+        "played_ok_per_request_pct": 54.2
+      }
+    },
+    {
+      "no_show_rate": 0.2,
+      "campusplay": {
+        "game_requests": 240,
+        "games_opened": 213,
+        "reached_min": 157,
+        "played_ok": 116,
+        "double_bookings": 0,
+        "overfilled": 0,
+        "turned_away": 0,
+        "wasted_trips": 375,
+        "promoted_from_waitlist": 117,
+        "overlap_double_commitments": 0,
+        "cancelled_early": 31,
+        "unverified_admitted": 0,
+        "no_free_court": 27,
+        "moved_to_other_court": 38,
+        "blocked_unverified": 278,
+        "blocked_overlap": 75,
+        "reached_min_pct": 73.7,
+        "played_ok_pct": 54.5,
+        "played_ok_per_request_pct": 48.3
+      },
+      "naive_sheet": {
+        "game_requests": 240,
+        "games_opened": 240,
+        "reached_min": 195,
+        "played_ok": 104,
+        "double_bookings": 57,
+        "overfilled": 36,
+        "turned_away": 334,
+        "wasted_trips": 883,
+        "promoted_from_waitlist": 0,
+        "overlap_double_commitments": 72,
+        "cancelled_early": 0,
+        "unverified_admitted": 241,
+        "reached_min_pct": 81.3,
+        "played_ok_pct": 43.3,
+        "played_ok_per_request_pct": 43.3
+      }
+    },
+    {
+      "no_show_rate": 0.3,
+      "campusplay": {
+        "game_requests": 240,
+        "games_opened": 213,
+        "reached_min": 157,
+        "played_ok": 79,
+        "double_bookings": 0,
+        "overfilled": 0,
+        "turned_away": 0,
+        "wasted_trips": 586,
+        "promoted_from_waitlist": 117,
+        "overlap_double_commitments": 0,
+        "cancelled_early": 31,
+        "unverified_admitted": 0,
+        "no_free_court": 27,
+        "moved_to_other_court": 38,
+        "blocked_unverified": 278,
+        "blocked_overlap": 75,
+        "reached_min_pct": 73.7,
+        "played_ok_pct": 37.1,
+        "played_ok_per_request_pct": 32.9
+      },
+      "naive_sheet": {
+        "game_requests": 240,
+        "games_opened": 240,
+        "reached_min": 195,
+        "played_ok": 70,
+        "double_bookings": 57,
+        "overfilled": 36,
+        "turned_away": 334,
+        "wasted_trips": 1002,
+        "promoted_from_waitlist": 0,
+        "overlap_double_commitments": 72,
+        "cancelled_early": 0,
+        "unverified_admitted": 241,
+        "reached_min_pct": 81.3,
+        "played_ok_pct": 29.2,
+        "played_ok_per_request_pct": 29.2
+      }
+    }
+  ],
+  "note": "Synthetic model with stated assumptions — not real campus data."
+}

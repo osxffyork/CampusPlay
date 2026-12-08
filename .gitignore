@@ -1,0 +1,9 @@
+node_modules/
+.env
+*.db
+*.db-shm
+*.db-wal
+data/
+coverage/
+.DS_Store
+submission/

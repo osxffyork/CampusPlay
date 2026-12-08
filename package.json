@@ -1,0 +1,40 @@
+{
+  "name": "campusplay",
+  "version": "1.0.0",
+  "description": "CampusPlay: drop-in campus sports with automatic waitlists, game confirmation and an AI assistant agent (ITEC 4020 Fall 2026)",
+  "main": "src/server.js",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node scripts/seed.js",
+    "test": "jest --runInBand",
+    "test:report": "jest --runInBand --json --outputFile=eval/results/jest.json",
+    "simulate": "node scripts/simulate.js",
+    "eval": "node scripts/eval-agent.js",
+    "eval:baseline": "node scripts/eval-agent.js --provider baseline",
+    "export-sample": "node scripts/export-sample.js"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^13.2.0",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "node-cron": "^4.6.0"
+  },
+  "devDependencies": {
+    "jest": "^30.5.2",
+    "supertest": "^7.3.2"
+  },
+  "jest": {
+    "testEnvironment": "node"
+  }
+}

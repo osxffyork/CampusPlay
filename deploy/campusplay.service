@@ -1,0 +1,23 @@
+[Unit]
+Description=CampusPlay web app (Node.js)
+After=network.target
+
+[Service]
+Type=simple
+User=campusplay
+Group=campusplay
+WorkingDirectory=/opt/campusplay/app
+# Secrets live here, readable only by root and the campusplay user — never in git.
+EnvironmentFile=/etc/campusplay.env
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=3
+# Hardening: the service cannot write outside its data folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/campusplay/data
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
